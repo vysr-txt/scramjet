@@ -1,3 +1,4 @@
+
 import { css, createDelegate, type Component } from "dreamland/core";
 import type { Frame } from "@mercuryworkshop/scramjet-controller";
 import FlagEditor from "./components/FlagEditor";
@@ -13,12 +14,26 @@ const App: Component<
 	{},
 	{
 		activeTab: "browser" | "requests" | "playground" | "settings";
+		topBarVisible: boolean;
 	}
 > = function (cx) {
 	this.activeTab ??= "browser";
+	this.topBarVisible ??= true;
+
+	window.addEventListener("keydown", (event: KeyboardEvent) => {
+		if (event.ctrlKey && event.key.toLowerCase() === "q") {
+			event.preventDefault();
+			this.topBarVisible = !this.topBarVisible;
+		}
+	});
+
 	return (
 		<div>
-			<div class="top-bar">
+			<div
+				class={use(this.topBarVisible).map((visible) =>
+					visible ? "top-bar" : "top-bar hidden"
+				)}
+			>
 				<div class="tab-bar">
 					<button
 						class={use(this.activeTab).map(
@@ -71,6 +86,7 @@ const App: Component<
 					<FlagEditor inline={true} />
 				</div>
 			</div>
+
 			<div
 				class={use(this.activeTab).map(
 					(tab) =>
@@ -81,6 +97,7 @@ const App: Component<
 					active={use(this.activeTab).map((tab) => tab === "browser")}
 				/>
 			</div>
+
 			<div
 				class={use(this.activeTab).map(
 					(tab) =>
@@ -91,6 +108,7 @@ const App: Component<
 					active={use(this.activeTab).map((tab) => tab === "requests")}
 				/>
 			</div>
+
 			<div
 				class={use(this.activeTab).map(
 					(tab) =>
@@ -101,6 +119,7 @@ const App: Component<
 					active={use(this.activeTab).map((tab) => tab === "playground")}
 				/>
 			</div>
+
 			<div
 				class={use(this.activeTab).map(
 					(tab) =>
@@ -126,11 +145,11 @@ App.style = css`
 		position: absolute;
 		top: 0;
 		left: 0;
-
 		padding: 0;
 		background: black;
 		box-sizing: border-box;
 	}
+
 	.material-symbols-outlined {
 		font-family: "Material Symbols Outlined";
 		font-weight: normal;
@@ -145,6 +164,7 @@ App.style = css`
 		direction: ltr;
 		-webkit-font-smoothing: antialiased;
 	}
+
 	.top-bar {
 		display: flex;
 		align-items: stretch;
@@ -153,12 +173,18 @@ App.style = css`
 		border-bottom: 1px solid #4a4a4a;
 		background: #0f0f0f;
 	}
+
+	.top-bar.hidden {
+		display: none;
+	}
+
 	.tab-bar {
 		display: flex;
 		flex: 1;
 		align-items: stretch;
 		gap: 0;
 	}
+
 	.tab-button {
 		border: 1px solid transparent;
 		border-bottom: 0;
@@ -175,16 +201,19 @@ App.style = css`
 		display: inline-flex;
 		align-items: center;
 	}
+
 	.tab-button:hover {
 		background: #181818;
 		color: #d0d0d0;
 	}
+
 	.tab-button.active {
 		background: #1f1f1f;
 		color: #fff;
 		border-color: #4a4a4a;
 		margin-bottom: -1px;
 	}
+
 	.top-actions {
 		display: flex;
 		align-items: center;
@@ -192,6 +221,7 @@ App.style = css`
 		padding: 0 0.35em;
 		min-height: 28px;
 	}
+
 	.tab-panel {
 		flex: 1;
 		width: 100%;
@@ -199,21 +229,26 @@ App.style = css`
 		min-height: 0;
 		display: none;
 	}
+
 	.tab-panel.active {
 		display: flex;
 	}
+
 	.requests-panel {
 		flex-direction: column;
 	}
+
 	.playground-panel {
 		width: 100%;
 		min-width: 0;
 		min-height: 0;
 	}
+
 	.settings-tab {
 		width: 100%;
 		min-width: 0;
 		min-height: 0;
 	}
 `;
+
 export default App;
