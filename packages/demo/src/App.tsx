@@ -18,7 +18,7 @@ const App: Component<
 	}
 > = function (cx) {
 	this.activeTab ??= "browser";
-	this.topBarVisible ??= true;
+	this.topBarVisible ??= false;
 
 	window.addEventListener("keydown", (event: KeyboardEvent) => {
 		if (event.ctrlKey && event.key.toLowerCase() === "q") {
