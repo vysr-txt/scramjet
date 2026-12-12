@@ -1,15 +1,16 @@
 
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
+import { readFile, stat } from "node:fs/promises";
+import { extname, resolve, sep } from "node:path";
 import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 
 const PORT = Number(process.env.PORT || 10000);
-const DIST = join(process.cwd(), "packages/demo/dist");
+const DIST = resolve("packages/demo/dist");
 
 const MIME_TYPES = {
-    ".html": "text/html",
+    ".html": "text/html; charset=utf-8",
     ".js": "application/javascript",
+    ".mjs": "application/javascript",
     ".css": "text/css",
     ".json": "application/json",
     ".wasm": "application/wasm",
@@ -24,33 +25,62 @@ const MIME_TYPES = {
     ".ttf": "font/ttf"
 };
 
+try {
+    await stat(resolve(DIST, "index.html"));
+} catch {
+    console.error("Frontend build missing:", DIST);
+    process.exit(1);
+}
+
 const app = createServer(async (req, res) => {
     try {
         const pathname = decodeURIComponent(
             new URL(req.url, "http://localhost").pathname
         );
 
-        const relativePath = normalize(pathname).replace(/^(\.\.(\/|\\|$))+/, "").replace(/^[/\\]+/, "");
-        let filePath = join(DIST, relativePath || "index.html");
+        const relative = pathname.replace(/^\/+/, "") || "index.html";
+        const file = resolve(DIST, relative);
+
+        if (file !== DIST && !file.startsWith(DIST + sep)) {
+            res.writeHead(403);
+            return res.end("Forbidden");
+        }
+
+        let target = file;
 
         try {
-            const data = await readFile(filePath);
+            const info = await stat(target);
 
-            res.writeHead(200, {
-                "Content-Type": MIME_TYPES[extname(filePath)] || "application/octet-stream"
-            });
-
-            res.end(data);
+            if (info.isDirectory()) {
+                target = resolve(target, "index.html");
+            }
         } catch {
-            const data = await readFile(join(DIST, "index.html"));
-
-            res.writeHead(200, {
-                "Content-Type": "text/html"
-            });
-
-            res.end(data);
+            // SPA fallback below
         }
-    } catch {
+
+        let data;
+
+        try {
+            data = await readFile(target);
+        } catch {
+            if (extname(pathname)) {
+                res.writeHead(404);
+                return res.end("Not Found");
+            }
+
+            target = resolve(DIST, "index.html");
+            data = await readFile(target);
+        }
+
+        res.writeHead(200, {
+            "Content-Type":
+                MIME_TYPES[extname(target)] || "application/octet-stream",
+            "Cache-Control": "no-cache"
+        });
+
+        res.end(req.method === "HEAD" ? undefined : data);
+    } catch (error) {
+        console.error("Request error:", error);
         res.writeHead(500);
         res.end("Internal Server Error");
     }
