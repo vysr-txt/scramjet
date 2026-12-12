@@ -10,9 +10,17 @@ RUN apt-get update && apt-get install -y \
     build-essential \
     pkg-config \
     libssl-dev \
-    binaryen \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+
+# Install recent Binaryen
+RUN curl -fsSL \
+    https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-x86_64-linux.tar.gz \
+    | tar -xz -C /usr/local --strip-components=1
+
+# Verify wasm-opt version and required option
+RUN wasm-opt --version \
+    && wasm-opt --help | grep -q -- "--generate-global-effects"
 
 # Rust toolchain
 ENV CARGO_HOME=/root/.cargo
