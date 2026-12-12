@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scramjet Page Embed</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f1115;
+      color: #e6e8ec;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #status {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      font-size: 14px;
+      color: #9aa3b2;
+      background: #0f1115;
+      z-index: 10;
+    }
+    #status.hidden {
+      display: none;
+    }
+    #status.error {
+      color: #ff6b6b;
+    }
+    #embed-container,
+    #embed-frame {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+  </style>
+
+  <!--
+    If your working Scramjet setup uses 1.x script bundles, keep/adjust these paths
+    to match the exact <script> tags in your working index.html.
+    If you use Scramjet 2.x ES modules, you can remove these two lines and set
+    the 2.x paths in the module script below.
+  -->
+  <script src="/scram/scramjet.all.js"></script>
+</head>
+<body>
+  <div id="status">Initializing Scramjet embed…</div>
+  <div id="embed-container">
+    <iframe id="embed-frame" allow="fullscreen; autoplay; clipboard-read; clipboard-write"></iframe>
+  </div>
+
+  <script type="module">
+    const statusEl = document.getElementById("status");
+    const containerEl = document.getElementById("embed-container");
+    const iframeEl = document.getElementById("embed-frame");
+
+    // Read target URL from ?url= query parameter, falling back to example.com
+    const params = new URLSearchParams(location.search);
+    const rawTarget = params.get("url") || "https://example.com";
+    const targetUrl = /^https?:\/\//i.test(rawTarget) ? rawTarget : `https://${rawTarget}`;
+
+    function setStatus(message, isError = false) {
+      statusEl.textContent = message;
+      statusEl.classList.toggle("error", isError);
+      statusEl.classList.remove("hidden");
+    }
+
+    function hideStatus() {
+      statusEl.classList.add("hidden");
+    }
+
+    async function waitForServiceWorker() {
+      if (!("serviceWorker" in navigator)) {
+        throw new Error("Service Workers require HTTPS or localhost.");
+      }
+
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      if (!registrations.length) {
+        throw new Error(
+          "No active Scramjet service worker found on this origin. Open your main Scramjet page once first or register your sw.js here."
+        );
+      }
+
+      await navigator.serviceWorker.ready;
+
+      // Ensure this page is controlled by the active worker before navigating the iframe
+      if (!navigator.serviceWorker.controller) {
+        await new Promise((resolve) => {
+          navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true });
+        });
+      }
+
+      return registrations[0].active || navigator.serviceWorker.controller;
+    }
+
+    async function boot() {
+      try {
+        const serviceworker = await waitForServiceWorker();
+
+        // --- PATH 1: Scramjet 1.x ($scramjetLoadController global) ---
+        if (typeof window.$scramjetLoadController === "function") {
+          const { ScramjetController } = window.$scramjetLoadController();
+          const scramjet = new ScramjetController({
+            files: {
+              wasm: "/scram/scramjet.wasm.wasm",
+              all: "/scram/scramjet.all.js",
+              sync: "/scram/scramjet.sync.js",
+            },
+          });
+
+          await scramjet.init();
+
+          // Replace placeholder iframe with the Scramjet-managed frame element
+          containerEl.innerHTML = "";
+          const frame = scramjet.createFrame();
+          frame.frame.style.width = "100%";
+          frame.frame.style.height = "100%";
+          frame.frame.style.border = "0";
+          containerEl.appendChild(frame.frame);
+
+          frame.go(targetUrl);
+          hideStatus();
+          return;
+        }
+
+        // --- PATH 2: Scramjet 2.x (ES module Controller + transport) ---
+        // Adjust these import/asset paths to match your existing 2.x server routes
+        const [{ Controller }, { LibcurlClient }] = await Promise.all([
+          import("/controller/index.js"),
+          import("/libcurl/index.js"),
+        ]);
+
+        const wispUrl = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/wisp/`;
+
+        const controller = new Controller({
+          serviceworker,
+          transport: new LibcurlClient({ wisp: wispUrl }),
+          config: {
+            scramjetPath: "/scram/scramjet.js",
+            wasmPath: "/scram/scramjet.wasm",
+            injectPath: "/controller/controller.inject.js",
+          },
+        });
+
+        await controller.wait();
+
+        const frame = controller.createFrame(iframeEl);
+        frame.go(targetUrl);
+        hideStatus();
+      } catch (err) {
+        console.error("[Scramjet Embed Error]", err);
+        setStatus(`Embed failed: ${err.message}`, true);
+      }
+    }
+
+    boot();
+  </script>
+</body>
+</html>
