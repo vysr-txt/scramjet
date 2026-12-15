@@ -129,5 +129,17 @@ async function mount() {
 	}
 }
 
-init().then(() => mount());
+const embedUrl = new URLSearchParams(location.search).get("url");
+
+function mountEmbed(raw: string) {
+	const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+	const frame = controller.createFrame();
+	const el = frame.element; // use whatever BrowserView uses to get the DOM element
+	el.style.cssText =
+		"position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff";
+	document.body.replaceChildren(el);
+	frame.go(url);
+}
+
+init().then(() => (embedUrl ? mountEmbed(embedUrl) : mount()));
 export { controller, cachePlugin };
